@@ -1,0 +1,73 @@
+# =============================================================
+# Grafana Datasource Provisioning
+# Pertemuan 13: Security Monitoring & Observability
+# =============================================================
+# File ini secara otomatis mendaftarkan datasource ke Grafana
+# saat container pertama kali start. Tidak perlu konfigurasi
+# manual via UI Grafana.
+# =============================================================
+
+apiVersion: 1
+
+datasources:
+
+  # ----------------------------------------------------------
+  # 1. Prometheus — sumber data metrics utama
+  # ----------------------------------------------------------
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    uid: prometheus_ds
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    # Konfigurasi query default
+    jsonData:
+      httpMethod: POST
+      # Interval scrape (harus sama dengan prometheus.yml)
+      scrapeInterval: 15s
+      # Query timeout
+      queryTimeout: 60s
+      # Gunakan waktu Grafana sebagai timezone
+      timeInterval: "15s"
+
+  # ----------------------------------------------------------
+  # 2. Elasticsearch — sumber data log dari ELK Stack
+  # ----------------------------------------------------------
+  - name: Elasticsearch
+    type: elasticsearch
+    access: proxy
+    uid: elasticsearch_ds
+    url: http://elasticsearch:9200
+    editable: false
+    database: "security-logs-*"
+    jsonData:
+      # Versi Elasticsearch
+      esVersion: "8.0.0"
+      # Field timestamp
+      timeField: "@timestamp"
+      # Aktifkan log context (trace logs sekitar event)
+      logMessageField: "message"
+      logLevelField: "level"
+      # Interval index (harian)
+      interval: "Daily"
+      # Pattern index
+      index: "security-logs-*"
+    secureJsonData:
+      basicAuthPassword: "StrongPass@123"
+    basicAuth: true
+    basicAuthUser: "elastic"
+
+  # ----------------------------------------------------------
+  # 3. Alertmanager — untuk melihat status alert aktif
+  # ----------------------------------------------------------
+  - name: Alertmanager
+    type: alertmanager
+    access: proxy
+    uid: alertmanager_ds
+    url: http://alertmanager:9093
+    editable: false
+    jsonData:
+      # Implementasi Alertmanager (prometheus)
+      implementation: prometheus
+      handleGrafanaManagedAlerts: false

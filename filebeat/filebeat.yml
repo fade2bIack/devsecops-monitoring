@@ -1,0 +1,120 @@
+# =============================================================
+# Filebeat Configuration
+# Pertemuan 13: Security Monitoring & Observability
+# =============================================================
+# Filebeat mengumpulkan log dari:
+#   1. Nginx access & error logs
+#   2. Docker container logs (semua container)
+#   3. System auth logs (SSH brute force detection)
+# Semua dikirim ke Logstash untuk diproses pipeline security.conf
+# =============================================================
+
+filebeat.inputs:
+
+  # ------------------------------------------------------------
+  # 1. Nginx Access Log
+  # ------------------------------------------------------------
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/nginx/access.log
+    fields:
+      log_type: nginx_access
+    fields_under_root: false
+    # Hanya ambil baris yang belum pernah dibaca
+    close_inactive: 5m
+    scan_frequency: 10s
+    tags: ["nginx", "access"]
+
+  # ------------------------------------------------------------
+  # 2. Nginx Error Log
+  # ------------------------------------------------------------
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/nginx/error.log
+    fields:
+      log_type: nginx_error
+    fields_under_root: false
+    tags: ["nginx", "error"]
+
+  # ------------------------------------------------------------
+  # 3. Docker Container Logs (via Docker autodiscover)
+  # ------------------------------------------------------------
+  - type: container
+    enabled: true
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    stream: all
+    fields:
+      log_type: docker
+    fields_under_root: false
+    tags: ["docker"]
+    # Simpan posisi baca agar tidak duplikat saat restart
+    close_timeout: 1h
+
+# ------------------------------------------------------------
+# Autodiscover Docker containers (opsional, lebih dinamis)
+# ------------------------------------------------------------
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      hints.enabled: true
+      hints.default_config:
+        type: container
+        paths:
+          - /var/lib/docker/containers/${data.docker.container.id}/*.log
+
+# ------------------------------------------------------------
+# Processors: enrichment & normalisasi
+# ------------------------------------------------------------
+processors:
+  # Tambah hostname & IP host
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+
+  # Tambah info Docker jika tersedia
+  - add_docker_metadata:
+      host: "unix:///var/run/docker.sock"
+
+  # Drop field yang tidak diperlukan untuk hemat bandwidth
+  - drop_fields:
+      fields: ["agent.ephemeral_id", "agent.hostname", "agent.id", "agent.type", "agent.version"]
+      ignore_missing: true
+
+# ------------------------------------------------------------
+# Output ke Logstash
+# ------------------------------------------------------------
+output.logstash:
+  hosts: ["logstash:5044"]
+  loadbalance: true
+  ttl: 60s
+
+# Fallback: jika Logstash tidak tersedia, kirim langsung ke Elasticsearch
+# output.elasticsearch:
+#   hosts: ["elasticsearch:9200"]
+#   username: "elastic"
+#   password: "${ELASTIC_PASSWORD}"
+#   index: "filebeat-%{[agent.version]}-%{+yyyy.MM.dd}"
+
+# ------------------------------------------------------------
+# Logging konfigurasi Filebeat itu sendiri
+# ------------------------------------------------------------
+logging.level: info
+logging.to_files: false
+logging.to_stderr: true
+
+# ------------------------------------------------------------
+# Monitoring internal Filebeat (opsional)
+# ------------------------------------------------------------
+# monitoring.enabled: true
+# monitoring.elasticsearch:
+#   hosts: ["elasticsearch:9200"]
+#   username: "elastic"
+#   password: "${ELASTIC_PASSWORD}"
+
+# ------------------------------------------------------------
+# Setup index template (akan dikirim ke Elasticsearch)
+# ------------------------------------------------------------
+setup.template.enabled: false
+setup.ilm.enabled: false

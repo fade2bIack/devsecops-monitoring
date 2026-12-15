@@ -1,0 +1,130 @@
+# =============================================================
+# Prometheus Configuration
+# Pertemuan 13: Security Monitoring & Observability
+# =============================================================
+# Prometheus scrape targets:
+#   - node-exporter   : OS/host metrics (CPU, RAM, disk, network)
+#   - nginx-exporter  : Nginx connection/request metrics
+#   - prometheus      : Prometheus self-monitoring
+#   - alertmanager    : Alertmanager metrics
+# Alert rules dimuat dari direktori rules/
+# =============================================================
+
+global:
+  # Interval scrape default: setiap 15 detik
+  scrape_interval:     15s
+  # Timeout per scrape: 10 detik
+  scrape_timeout:      10s
+  # Interval evaluasi rule alert: setiap 15 detik
+  evaluation_interval: 15s
+  # Label global yang ditambahkan ke semua time series
+  external_labels:
+    environment: 'lab'
+    course:      'devsecops-p13'
+    monitor:     'security-monitoring'
+
+# ------------------------------------------------------------
+# Alertmanager: endpoint tujuan pengiriman alert
+# ------------------------------------------------------------
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+      timeout: 10s
+
+# ------------------------------------------------------------
+# Rule files: file YAML berisi alert rules
+# ------------------------------------------------------------
+rule_files:
+  - "rules/*.yml"
+  - "rules/*.yaml"
+
+# ------------------------------------------------------------
+# Scrape configurations
+# ------------------------------------------------------------
+scrape_configs:
+
+  # ----------------------------------------------------------
+  # 1. Prometheus self-monitoring
+  # ----------------------------------------------------------
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          role: 'monitoring'
+
+  # ----------------------------------------------------------
+  # 2. Node Exporter — OS/Host Metrics
+  #    Metrics: CPU, memory, disk, network, file descriptors
+  # ----------------------------------------------------------
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          service:  'node-exporter'
+          role:     'infrastructure'
+          instance: 'docker-host'
+    # Metrik penting untuk security monitoring:
+    # - node_cpu_seconds_total
+    # - node_memory_MemAvailable_bytes
+    # - node_filesystem_avail_bytes
+    # - node_network_receive_bytes_total
+
+  # ----------------------------------------------------------
+  # 3. Nginx Exporter — HTTP Server Metrics
+  #    Metrics: active connections, requests/sec, status codes
+  # ----------------------------------------------------------
+  - job_name: 'nginx-exporter'
+    static_configs:
+      - targets: ['nginx-exporter:9113']
+        labels:
+          service: 'nginx'
+          role:    'web-server'
+    # Metrik penting:
+    # - nginx_connections_active
+    # - nginx_http_requests_total
+    # - nginx_up
+
+  # ----------------------------------------------------------
+  # 4. Alertmanager self-monitoring
+  # ----------------------------------------------------------
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels:
+          service: 'alertmanager'
+          role:    'alerting'
+
+  # ----------------------------------------------------------
+  # 5. Custom Application Metrics (simulasi)
+  #    Jika aplikasi expose /metrics endpoint sendiri
+  # ----------------------------------------------------------
+  # - job_name: 'custom-app'
+  #   static_configs:
+  #     - targets: ['app:8080']
+  #       labels:
+  #         service: 'custom-app'
+  #         role:    'application'
+  #   metrics_path: '/metrics'
+
+  # ----------------------------------------------------------
+  # 6. Blackbox Exporter — HTTP Endpoint Probing
+  #    Cek ketersediaan (up/down) URL target
+  # ----------------------------------------------------------
+  # - job_name: 'blackbox-http'
+  #   metrics_path: /probe
+  #   params:
+  #     module: [http_2xx]
+  #   static_configs:
+  #     - targets:
+  #         - http://nginx/
+  #         - http://kibana:5601/
+  #   relabel_configs:
+  #     - source_labels: [__address__]
+  #       target_label: __param_target
+  #     - source_labels: [__param_target]
+  #       target_label: instance
+  #     - target_label: __address__
+  #       replacement: blackbox-exporter:9115

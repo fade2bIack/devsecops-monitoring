@@ -1,0 +1,31 @@
+# =============================================================
+# Grafana Dashboard Provisioning
+# Pertemuan 13: Security Monitoring & Observability
+# =============================================================
+# File ini memberi tahu Grafana di mana mencari file JSON
+# dashboard yang akan di-load secara otomatis saat startup.
+# =============================================================
+
+apiVersion: 1
+
+providers:
+
+  # ----------------------------------------------------------
+  # Security Monitoring Dashboard
+  # ----------------------------------------------------------
+  - name: 'Security Dashboards'
+    # ID unik provider
+    orgId: 1
+    # Folder di Grafana UI (akan dibuat otomatis)
+    folder: 'Security Monitoring'
+    # Jenis sumber dashboard
+    type: file
+    # Opsi update
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      # Path ke file/folder JSON dashboard di dalam container
+      path: /var/lib/grafana/dashboards
+      # Proses semua file JSON di folder ini
+      foldersFromFilesStructure: false

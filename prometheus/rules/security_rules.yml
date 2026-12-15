@@ -1,0 +1,181 @@
+# =============================================================
+# Prometheus Security Alert Rules
+# Pertemuan 13: Security Monitoring & Observability
+# =============================================================
+# Rules ini mendefinisikan kondisi yang memicu alert keamanan.
+# Setiap rule memiliki:
+#   - expr     : ekspresi PromQL sebagai kondisi
+#   - for      : berapa lama kondisi harus terpenuhi
+#   - labels   : label tambahan (severity, team, dsb.)
+#   - annotations: pesan alert (summary, description)
+# =============================================================
+
+groups:
+
+  # ============================================================
+  # Group 1: SSH Brute Force Detection
+  # ============================================================
+  - name: ssh_security
+    interval: 30s   # Evaluasi setiap 30 detik (lebih cepat dari default)
+    rules:
+
+      # Rule 1: SSH Brute Force Detected
+      # Trigger: > 10 failed SSH login dalam 5 menit dari satu IP
+      - alert: SSHBruteForceDetected
+        expr: |
+          increase(node_failed_login_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: critical
+          team: security
+          category: intrusion-detection
+        annotations:
+          summary: "SSH Brute Force Attack Detected"
+          description: >
+            Terdeteksi {{ $value | humanize }} percobaan login SSH gagal
+            dalam 5 menit terakhir pada instance {{ $labels.instance }}.
+            Kemungkinan terjadi serangan brute force. Segera blokir IP asal
+            menggunakan firewall atau fail2ban.
+          runbook_url: "https://wiki.stt-nf.ac.id/security/ssh-bruteforce"
+
+  # ============================================================
+  # Group 2: HTTP Security Anomalies
+  # ============================================================
+  - name: http_security
+    rules:
+
+      # Rule 2: Unauthorized API Access Spike
+      # Trigger: rate error 401/403 > 50 request/menit dalam 2 menit
+      - alert: UnauthorizedAPISpike
+        expr: |
+          rate(nginx_http_requests_total{status=~"401|403"}[2m]) * 60 > 50
+        for: 2m
+        labels:
+          severity: warning
+          team: security
+          category: access-control
+        annotations:
+          summary: "Lonjakan Akses Unauthorized ke API"
+          description: >
+            Terdeteksi {{ $value | printf "%.0f" }} request unauthorized
+            (HTTP 401/403) per menit pada {{ $labels.instance }}.
+            Kemungkinan percobaan akses tidak sah atau scanning endpoint.
+            Periksa log Nginx untuk IP asal.
+          runbook_url: "https://wiki.stt-nf.ac.id/security/unauthorized-api"
+
+      # Rule opsional: HTTP 5xx Error Rate tinggi (menandakan masalah aplikasi)
+      - alert: HighHTTP5xxErrorRate
+        expr: |
+          rate(nginx_http_requests_total{status=~"5.."}[5m])
+          / rate(nginx_http_requests_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+          category: availability
+        annotations:
+          summary: "HTTP 5xx Error Rate Melebihi 5%"
+          description: >
+            Error rate HTTP 5xx pada {{ $labels.instance }} mencapai
+            {{ $value | humanizePercentage }}. Periksa log aplikasi dan
+            pastikan tidak ada serangan yang menyebabkan resource exhaustion.
+
+  # ============================================================
+  # Group 3: Infrastructure Security
+  # ============================================================
+  - name: infrastructure_security
+    rules:
+
+      # Rule 3: Container Restart Loop
+      # Trigger: container restart > 5 kali dalam 10 menit
+      - alert: ContainerCrashLoop
+        expr: |
+          increase(kube_pod_container_status_restarts_total[10m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+          category: stability
+        annotations:
+          summary: "Container Mengalami Crash Loop"
+          description: >
+            Container {{ $labels.container }} di pod {{ $labels.pod }}
+            telah restart sebanyak {{ $value | humanize }} kali dalam
+            10 menit terakhir. Periksa log container dan pastikan tidak
+            ada exploitation atau resource exhaustion yang menjadi penyebab.
+
+      # Versi Docker Compose (tanpa Kubernetes):
+      # Deteksi container down dengan probe sederhana
+      - alert: ServiceDown
+        expr: |
+          up == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: ops
+          category: availability
+        annotations:
+          summary: "Service Tidak Dapat Dijangkau"
+          description: >
+            Prometheus tidak dapat scrape metrics dari {{ $labels.job }}
+            (instance: {{ $labels.instance }}) selama lebih dari 2 menit.
+            Service mungkin down atau tidak bisa diakses.
+
+      # Rule 4: Disk Space Critical
+      # Trigger: sisa disk < 10%
+      - alert: DiskSpaceCritical
+        expr: |
+          (
+            node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}
+          ) * 100 < 10
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+          category: storage
+        annotations:
+          summary: "Disk Space Kritis — Sisa < 10%"
+          description: >
+            Sisa ruang disk pada {{ $labels.instance }} (mountpoint: {{ $labels.mountpoint }})
+            tinggal {{ $value | printf "%.1f" }}%.
+            Segera bersihkan log lama atau tambah kapasitas storage.
+            Log Elasticsearch dan Prometheus bisa tumbuh cepat!
+
+  # ============================================================
+  # Group 4: Resource Anomalies (tanda-tanda serangan)
+  # ============================================================
+  - name: resource_anomalies
+    rules:
+
+      # CPU Usage tinggi (bisa menandakan crypto mining atau DoS)
+      - alert: HighCPUUsage
+        expr: |
+          100 - (avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 10m
+        labels:
+          severity: warning
+          team: security
+          category: resource-abuse
+        annotations:
+          summary: "CPU Usage Sangat Tinggi (>90%)"
+          description: >
+            CPU usage pada {{ $labels.instance }} mencapai {{ $value | printf "%.1f" }}%
+            selama lebih dari 10 menit. Periksa proses yang berjalan —
+            bisa mengindikasikan crypto mining atau serangan DoS.
+
+      # Memory hampir habis
+      - alert: HighMemoryUsage
+        expr: |
+          (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+          category: resource
+        annotations:
+          summary: "Memory Usage Melebihi 85%"
+          description: >
+            Memory usage pada {{ $labels.instance }} mencapai
+            {{ $value | printf "%.1f" }}%. Risiko OOM killer aktif
+            yang bisa mematikan container.
