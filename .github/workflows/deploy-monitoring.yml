@@ -195,7 +195,7 @@ jobs:
           down = [t for t in targets if t["health"] != "up"]
           print(f"UP: {len(up)}, DOWN: {len(down)}")
           for t in down:
-              print(f"  DOWN: {t[\"labels\"][\"job\"]} - {t[\"lastError\"]}")
+              print(f"  DOWN: {t['labels']['job']} - {t['lastError']}")
           sys.exit(1 if down else 0)
           '
           echo "✅ Prometheus targets verified"
@@ -219,7 +219,7 @@ jobs:
           data = json.load(sys.stdin)
           print(f'Found {len(data)} dashboard(s):')
           for d in data:
-              print(f'  - {d[\"title\"]} (uid: {d[\"uid\"]})')
+              print(f'  - {d['title']} (uid: {d['uid']})')
           ")
           echo "$DASHBOARDS"
           echo "✅ Grafana dashboards verified"
@@ -236,7 +236,7 @@ jobs:
           print(f'Groups: {len(groups)}, Total rules: {total_rules}')
           for g in groups:
               for r in g['rules']:
-                  print(f'  Rule: {r[\"name\"]} (state: {r.get(\"state\",\"n/a\")})')
+                  print(f'  Rule: {r['name']} (state: {r.get('state','n/a')})')
           ")
           echo "$RULES"
           echo "✅ Alert rules verified"
