@@ -25,6 +25,7 @@ on:
       - 'logstash/**'
       - 'filebeat/**'
       - 'nginx/**'
+      - '.github/workflows/**'
   pull_request:
     branches: [ main ]
   workflow_dispatch:  # Bisa dijalankan manual dari GitHub UI
@@ -67,8 +68,9 @@ jobs:
           echo "=== Checking Prometheus alert rules ==="
           docker run --rm \
             -v "$PWD/prometheus:/prometheus" \
+            --entrypoint promtool \
             prom/prometheus:latest \
-            promtool check rules /prometheus/rules/security_rules.yml
+            check rules /prometheus/rules/security_rules.yml
           echo "✅ Prometheus rules syntax valid"
 
       - name: Validate JSON files
@@ -180,16 +182,6 @@ jobs:
   # ============================================================
   # JOB 3: Verify Deployment
   # ============================================================
-  verify:
-    name: Verify Monitoring Stack
-    runs-on: ubuntu-latest
-    needs: deploy
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Verify Prometheus targets are UP
         run: |
           echo "=== Checking Prometheus scrape targets ==="
@@ -274,7 +266,7 @@ jobs:
   cleanup-on-failure:
     name: Cleanup on Failure
     runs-on: ubuntu-latest
-    needs: [deploy, verify]
+    needs: [deploy]
     if: failure()
     steps:
       - name: Dump container logs
