@@ -184,20 +184,20 @@ jobs:
   # ============================================================
       - name: Verify Prometheus targets are UP
         run: |
+          echo "=== Waiting 20s for initial Prometheus scrape cycle ==="
+          sleep 20
           echo "=== Checking Prometheus scrape targets ==="
-          TARGETS=$(curl -s http://localhost:${{ env.PROMETHEUS_PORT }}/api/v1/targets \
-            | python3 -c "
+          curl -s http://localhost:${{ env.PROMETHEUS_PORT }}/api/v1/targets | python3 -c '
           import sys, json
           data = json.load(sys.stdin)
-          targets = data['data']['activeTargets']
-          up = [t for t in targets if t['health'] == 'up']
-          down = [t for t in targets if t['health'] != 'up']
-          print(f'UP: {len(up)}, DOWN: {len(down)}')
+          targets = data["data"]["activeTargets"]
+          up = [t for t in targets if t["health"] == "up"]
+          down = [t for t in targets if t["health"] != "up"]
+          print(f"UP: {len(up)}, DOWN: {len(down)}")
           for t in down:
-              print(f'  DOWN: {t[\"labels\"][\"job\"]} - {t[\"lastError\"]}')
+              print(f"  DOWN: {t[\"labels\"][\"job\"]} - {t[\"lastError\"]}")
           sys.exit(1 if down else 0)
-          ")
-          echo "$TARGETS"
+          '
           echo "✅ Prometheus targets verified"
 
       - name: Verify Elasticsearch security-logs index
